@@ -6,6 +6,7 @@
 mod astro;
 mod beaches;
 mod cache;
+mod dataset;
 mod demo;
 mod error;
 mod harmonic;
@@ -37,8 +38,14 @@ fn unix_now() -> i64 {
 
 /// Returns `(body, age_seconds)`. Uses the cache while fresh, fetches otherwise, and falls back to an old cache
 /// entry when the network fails.
-async fn fetch_cached(state: &AppState, key: &str, url: &str, force: bool, now: i64) -> Result<(String, i64), AppError> {
+async fn fetch_cached(state: &AppState, key: &str, url: &str, force: bool, offline: bool, now: i64) -> Result<(String, i64), AppError> {
     let cached = state.cache.lock().map_err(|_| AppError::Cache("cache lock poisoned".into()))?.get(key)?;
+    if offline {
+        // Never touches the network: only data already cached or imported from a dataset file.
+        return cached
+            .map(|(at, body)| (body, now - at))
+            .ok_or_else(|| AppError::NoData("no offline data for this beach: import a dataset file first".into()));
+    }
     if let Some((at, body)) = &cached {
         if !force && now - at < CACHE_TTL_SECONDS {
             return Ok((body.clone(), now - at));
@@ -67,7 +74,13 @@ fn list_beaches() -> Vec<beaches::Beach> {
 }
 
 #[tauri::command]
-async fn get_overview(state: State<'_, AppState>, beach_id: String, refresh: bool, demo: bool) -> Result<Overview, String> {
+fn import_dataset(state: State<'_, AppState>, content: String) -> Result<dataset::ImportSummary, String> {
+    let cache = state.cache.lock().map_err(|_| "cache lock poisoned".to_string())?;
+    dataset::import(&cache, &content).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_overview(state: State<'_, AppState>, beach_id: String, refresh: bool, demo: bool, offline: bool) -> Result<Overview, String> {
     let beach = beaches::find(&beach_id).ok_or_else(|| AppError::UnknownBeach(beach_id.clone()).to_string())?;
     if demo {
         return service::build_overview(beach, &demo::weather(), &demo::marine(), demo::NOW, DataSource::Demo, None)
@@ -76,9 +89,9 @@ async fn get_overview(state: State<'_, AppState>, beach_id: String, refresh: boo
     let now = unix_now();
     let load = async {
         let (weather_body, weather_age) =
-            fetch_cached(&state, &format!("weather:{}", beach.id), &provider::forecast_url(beach.latitude, beach.longitude), refresh, now).await?;
+            fetch_cached(&state, &format!("weather:{}", beach.id), &provider::forecast_url(beach.latitude, beach.longitude), refresh, offline, now).await?;
         let (marine_body, marine_age) =
-            fetch_cached(&state, &format!("marine:{}", beach.id), &provider::marine_url(beach.latitude, beach.longitude), refresh, now).await?;
+            fetch_cached(&state, &format!("marine:{}", beach.id), &provider::marine_url(beach.latitude, beach.longitude), refresh, offline, now).await?;
         let age = weather_age.max(marine_age);
         let source = if age < 60 { DataSource::Live } else { DataSource::Cache };
         service::build_overview(
@@ -103,7 +116,7 @@ pub fn run() {
             app.manage(AppState { cache: Mutex::new(cache), http });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_beaches, get_overview])
+        .invoke_handler(tauri::generate_handler![list_beaches, get_overview, import_dataset])
         .run(tauri::generate_context!())
         .expect("error while running Tidewise");
 }

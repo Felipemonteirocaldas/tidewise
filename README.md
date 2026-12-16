@@ -10,6 +10,19 @@ A desktop app for tide, weather and beach-activity forecasts on the coast of Per
 - **Offline.** Responses are cached in SQLite; stale data is used when the network is down. A demo mode uses invented data.
 - 13 beaches from Itamaracá to Tamandaré, plus Fernando de Noronha.
 
+## Running without internet
+
+On a machine with internet, export the data to a file:
+
+```bash
+node scripts/export-dataset.mjs                 # all beaches -> tidewise-dataset.json
+node scripts/export-dataset.mjs boa-viagem      # or only some beach ids
+```
+
+Copy the file to the offline machine, then in the app click **Import dataset file…** and tick **Offline (no network)**. The app then never touches the network. The forecast covers 7 days from the export date, so re-export when it runs out; the tide model needs only the 92 days of sea level and keeps predicting beyond that.
+
+The offline machine also needs the app built beforehand (`npm run tauri build`, copy the installer) and the WebView2 runtime. Build dependencies (npm and Cargo) cannot be downloaded there: build on a connected machine or vendor them first.
+
 ## Data and limits
 
 Weather and sea data come from [Open-Meteo](https://open-meteo.com) (forecast and marine APIs, no key). Its free tier is for **non-commercial** use; commercial use needs a paid plan.
