@@ -3,7 +3,7 @@ import { clock, meters } from '../format';
 import type { Overview } from '../types';
 
 const W = 900, H = 300;
-const M = { l: 46, r: 16, t: 20, b: 28 };
+const M = { l: 46, r: 16, t: 34, b: 28 };
 const DAY = 86_400;
 
 interface Props {
@@ -75,10 +75,10 @@ export function TideChart({ overview, dayIndex }: Props) {
         <g>
           <line className="cursor" x1={x(hovered.t)} x2={x(hovered.t)} y1={M.t} y2={H - M.b} />
           <circle className="cursor-dot" cx={x(hovered.t)} cy={y(hovered.h)} r={4} />
-          <text className="tooltip" x={W - M.r} y={M.t - 6} textAnchor="end">{clock(hovered.t, offset)} · {meters(hovered.h)}</text>
+          <text className="tooltip" x={W - M.r} y={16} textAnchor="end">{clock(hovered.t, offset)} · {meters(hovered.h)}</text>
         </g>
       )}
-      <text className="axis" x={M.l} y={M.t - 6}>m above mean sea level</text>
+      <text className="axis" x={M.l} y={16}>m above mean sea level</text>
     </svg>
   );
 }
